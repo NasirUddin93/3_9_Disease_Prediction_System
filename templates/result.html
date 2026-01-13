@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Prediction Result</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+
+<body class="bg-gradient-to-br from-slate-50 to-slate-100 min-h-screen flex items-center justify-center">
+
+  <div class="max-w-2xl w-full px-4">
+    <div class="bg-white rounded-2xl p-6 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-bold">Prediction Result</h2>
+          <p class="text-sm text-slate-500">Summary of the prediction and recommendations</p>
+        </div>
+        <div class="text-right">
+          <a href="/" class="text-sm text-indigo-600 hover:underline">← New Prediction</a>
+        </div>
+      </div>
+
+      <div class="mt-6 grid grid-cols-1 md:grid-cols-3 gap-6 items-center">
+        <!-- Visual meter -->
+        <div class="flex flex-col items-center">
+          <div id="meter"
+            class="w-44 h-44 rounded-full grid place-items-center bg-gradient-to-br from-slate-50 to-white shadow-inner">
+            <!-- circle progress (inner) -->
+            <svg viewBox="0 0 36 36" class="w-40 h-40">
+              <path class="circle-bg" d="M18 2.0845
+                  a 15.9155 15.9155 0 0 1 0 31.831
+                  a 15.9155 15.9155 0 0 1 0 -31.831" stroke="#e6e6e6" stroke-width="2.5" fill="none" />
+              <path id="meterPath" class="circle" stroke="#10b981" stroke-width="2.8" stroke-linecap="round" fill="none"
+                d="M18 2.0845
+                  a 15.9155 15.9155 0 0 1 0 31.831
+                  a 15.9155 15.9155 0 0 1 0 -31.831" stroke-dasharray="0,100" />
+            </svg>
+            <div class="absolute text-center">
+              <div id="meterPct" class="text-2xl font-bold">0%</div>
+              <div class="text-xs text-slate-500">Confidence</div>
+            </div>
+          </div>
+
+          <!-- risk badge -->
+          <div id="riskBadge" class="mt-4 px-4 py-2 rounded-full text-white font-semibold">Risk</div>
+        </div>
+
+        <!-- details -->
+        <div class="md:col-span-2">
+          <div class="bg-slate-50 p-4 rounded-lg">
+            <h3 class="text-lg font-semibold">Patient Data</h3>
+            <div class="mt-3 grid grid-cols-2 gap-2 text-sm text-slate-700">
+              <div><strong>Age</strong>
+                <div class="text-slate-500">{{ request.form.get('age') or '—' }}</div>
+              </div>
+              <div><strong>Glucose</strong>
+                <div class="text-slate-500">{{ request.form.get('glucose') or '—' }} mg/dL</div>
+              </div>
+              <div><strong>Blood Pressure</strong>
+                <div class="text-slate-500">{{ request.form.get('blood_pressure') or '—' }} mmHg</div>
+              </div>
+              <div><strong>Prediction</strong>
+                <div class="text-slate-500 font-semibold">{{ result }}</div>
+              </div>
+            </div>
+
+            <hr class="my-4">
+
+            <h3 class="text-lg font-semibold">Interpretation & Next Steps</h3>
+            <ul class="list-disc list-inside mt-2 text-sm text-slate-700">
+              {% if result == 'High Risk' %}
+              <li>High probability of diabetes. Please book a clinical consultation and glucose testing.</li>
+              <li>Consider lifestyle changes: diet, exercise, and medical guidance.</li>
+              {% else %}
+              <li>Low predicted risk, but regular monitoring is recommended.</li>
+              <li>Maintain a healthy diet and regular checkups.</li>
+              {% endif %}
+            </ul>
+
+            <div class="mt-4 flex flex-wrap gap-3">
+              <a href="{{ url_for('download_file', filename=report_file) }}"
+                class="inline-flex items-center gap-2 bg-emerald-500 text-white px-4 py-2 rounded-lg hover:bg-emerald-600">
+                📄 Download PDF Report
+              </a>
+
+              <a href="/"
+                class="inline-flex items-center gap-2 bg-blue-500 text-white px-4 py-2 rounded-lg hover:bg-blue-600">
+                🔁 New Prediction
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <p class="mt-6 text-xs text-slate-400">Note: This tool is for educational purposes only and does not replace
+        clinical diagnosis.</p>
+    </div>
+  </div>
+
+  <script>
+    // parse probability string like "82.34%" into 0-100
+    const probStr = "{{ probability or '' }}";
+    let pct = 0;
+    if (probStr) {
+      // Removes spaces
+      const cleaned = probStr.trim();
+      // If passed as "0.8234" or "82.34%"
+      if (cleaned.endsWith('%')) {
+        pct = parseFloat(cleaned.replace('%', ''));
+      } else {
+        // maybe 0.xx
+        const num = parseFloat(cleaned);
+        if (num <= 1) pct = Math.round(num * 100);
+        else pct = Math.round(num);
+      }
+    }
+    // update meter
+    const meterPath = document.getElementById('meterPath');
+    const meterPct = document.getElementById('meterPct');
+    const riskBadge = document.getElementById('riskBadge');
+
+    function setMeter(p) {
+      // stroke-dasharray: used to show progress — (p,100)
+      meterPath.setAttribute('stroke-dasharray', `${p},100`);
+      meterPct.textContent = p + '%';
+
+      const isHighRisk = "{{ result }}" === "High Risk";
+
+      if (isHighRisk) {
+        if (p >= 60) {
+          meterPath.setAttribute('stroke', '#ef4444'); // red
+          riskBadge.textContent = 'High Risk';
+          riskBadge.style.backgroundColor = '#ef4444';
+        } else {
+          meterPath.setAttribute('stroke', '#f59e0b'); // amber
+          riskBadge.textContent = 'Moderate Risk';
+          riskBadge.style.backgroundColor = '#f59e0b';
+        }
+      } else {
+        // Low Risk - Always Green
+        meterPath.setAttribute('stroke', '#10b981'); // green
+        riskBadge.textContent = 'Low Risk';
+        riskBadge.style.backgroundColor = '#10b981';
+      }
+    }
+
+    // animate from 0 to pct
+    let cur = 0;
+    const step = Math.max(1, Math.round(pct / 40));
+    const anim = setInterval(() => {
+      if (cur >= pct) {
+        clearInterval(anim);
+        setMeter(pct);
+      } else {
+        cur += step;
+        setMeter(cur);
+      }
+    }, 10);
+  </script>
+</body>
+
+</html>
